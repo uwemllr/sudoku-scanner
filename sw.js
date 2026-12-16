@@ -1,5 +1,7 @@
 // Service Worker: speichert alle Dateien, damit die App auch offline läuft.
-const VERSION = "v4";
+// Online wird immer zuerst beim Server nachgefragt (am Browser-Cache vorbei),
+// damit nach einem Update nie alte und neue Dateien gemischt werden.
+const VERSION = "v5";
 const FILES = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "js/app.js", "js/solver.js", "js/vision.js", "js/digits.js", "js/recognize.js", "js/generator.js",
@@ -7,7 +9,11 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(VERSION)
+      .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (e) => {
@@ -18,16 +24,18 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-// Erst Netz (damit Updates ankommen), bei fehlendem Netz der Zwischenspeicher
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
+  const req = e.request;
+  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(e.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(req, copy));
+        }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
