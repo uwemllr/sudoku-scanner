@@ -233,6 +233,17 @@ function cellClusterCorners(bin) {
   return [tl, tr, br, bl];
 }
 
+/** Schiebt eine Seite (0 oben, 1 rechts, 2 unten, 3 links) um `ext` Zellen nach außen. */
+function extendSide(corners, side, ext) {
+  const H = homography([[0, 0], [9, 0], [9, 9], [0, 9]], corners);
+  const q = [[0, 0], [9, 0], [9, 9], [0, 9]];
+  if (side === 0) { q[0][1] -= ext; q[1][1] -= ext; }
+  if (side === 1) { q[1][0] += ext; q[2][0] += ext; }
+  if (side === 2) { q[2][1] += ext; q[3][1] += ext; }
+  if (side === 3) { q[0][0] -= ext; q[3][0] -= ext; }
+  return q.map(([u, v]) => applyH(H, u, v));
+}
+
 /**
  * Sucht das Sudoku-Gitter. Kandidaten sind große, ungefähr quadratische,
  * eher "dünne" Tinte-Bereiche (alle Gitterlinien hängen zusammen). Der
@@ -267,7 +278,23 @@ export function findGrid(gray) {
     const r = refineCorners(thick, corners);
     if (!best || r.score > best.score) best = r;
   }
-  if (!best || best.score < 0.35) return null;
+  if (!best) return null;
+
+  // Wurde eine Randreihe übersehen (z. B. weil eine fremde Linie sie
+  // abschneidet), passt das Gitter schlecht. Dann jede Seite probeweise um
+  // eine Zelle nach außen schieben und nochmal anpassen.
+  for (let round = 0; round < 2 && best.score < 0.75; round++) {
+    let improved = false;
+    for (let side = 0; side < 4; side++) {
+      for (const ext of [9 / 8, 1]) {
+        const cand = extendSide(best.corners, side, ext);
+        const r = refineCorners(thick, cand);
+        if (r.score > best.score + 0.02) { best = r; improved = true; }
+      }
+    }
+    if (!improved) break;
+  }
+  if (best.score < 0.35) return null;
   return best.corners;
 }
 

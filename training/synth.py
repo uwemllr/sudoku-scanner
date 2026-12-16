@@ -161,12 +161,13 @@ def main():
     ap.add_argument("out")
     ap.add_argument("count", type=int)
     ap.add_argument("--val", action="store_true", help="Validierungs-Schriftarten verwenden")
+    ap.add_argument("--all", action="store_true", help="alle Schriftarten verwenden (für das endgültige Modell)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--grid", help="feste Vorgabe als 81 Zeichen (0 = leer)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rng = random.Random(a.seed)
-    fonts = VAL_FONTS if a.val else TRAIN_FONTS
+    fonts = ALL_FONTS if a.all else VAL_FONTS if a.val else TRAIN_FONTS
     for n in range(a.count):
         fixed = [int(ch) for ch in a.grid] if a.grid else None
         sheet, grid, pad, size = render_sudoku(rng, fonts, fixed)

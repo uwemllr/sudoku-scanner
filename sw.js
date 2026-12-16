@@ -1,5 +1,5 @@
 // Service Worker: speichert alle Dateien, damit die App auch offline läuft.
-const VERSION = "v1";
+const VERSION = "v2";
 const FILES = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "js/app.js", "js/solver.js", "js/vision.js", "js/digits.js", "js/recognize.js",
