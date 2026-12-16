@@ -1,0 +1,110 @@
+:root {
+  --paper: #f6f3ec;
+  --card: #fffdf8;
+  --ink: #1f1d1a;
+  --muted: #6b665d;
+  --line: #c9c2b3;
+  --line-strong: #3a352d;
+  --blue: #1f5fbf;
+  --blue-soft: #e3ecfa;
+  --amber: #f6d77a;
+  --amber-soft: #fdf1c9;
+  --red: #c4362b;
+  --red-soft: #fbe1dd;
+  --green: #2f7a4a;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+
+header { padding: 14px 18px 6px; }
+h1 { margin: 0; font-size: 1.25rem; letter-spacing: 0.01em; }
+
+main { max-width: 520px; margin: 0 auto; padding: 8px 16px 24px; }
+.screen { display: flex; flex-direction: column; gap: 12px; }
+.screen[hidden] { display: none; }
+
+.lead { font-size: 1.05rem; line-height: 1.45; margin: 8px 0 12px; }
+.hint, .legend { color: var(--muted); font-size: 0.9rem; }
+
+.btn {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 52px; padding: 0 18px;
+  border: 1.5px solid var(--line-strong); border-radius: 14px;
+  background: var(--card); color: var(--ink);
+  font: inherit; font-size: 1.05rem; font-weight: 600;
+  cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.big { min-height: 72px; font-size: 1.2rem; }
+.btn.small { min-height: 40px; font-size: 0.95rem; font-weight: 500; border-color: var(--line); }
+
+.message { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--card); line-height: 1.4; min-height: 1.4em; }
+.message:empty { display: none; }
+.message.ok { background: #e4f2e8; color: var(--green); }
+.message.warn { background: var(--amber-soft); }
+.message.error { background: var(--red-soft); color: var(--red); }
+
+/* Sudoku-Gitter */
+.board {
+  display: grid; grid-template-columns: repeat(9, 1fr);
+  aspect-ratio: 1; width: 100%;
+  border: 3px solid var(--line-strong); border-radius: 6px; overflow: hidden;
+  background: var(--card);
+}
+.cell {
+  appearance: none; border: 0; margin: 0; padding: 0;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  background: transparent; color: var(--ink);
+  font: inherit; font-size: clamp(1.1rem, 6vw, 1.8rem); font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.cell:nth-child(9n) { border-right: 0; }
+.cell:nth-child(n + 73) { border-bottom: 0; }
+.cell.br { border-right: 2.5px solid var(--line-strong); }
+.cell.bb { border-bottom: 2.5px solid var(--line-strong); }
+.cell.given { font-weight: 700; }
+.cell.solved { color: var(--blue); font-weight: 500; }
+.cell.unsure { background: var(--amber-soft); }
+.cell.conflict { background: var(--red-soft); color: var(--red); }
+.cell.unit { background: var(--blue-soft); }
+.cell.hinted { background: var(--amber); color: var(--blue); font-weight: 700; }
+.cell.selected { box-shadow: inset 0 0 0 3px var(--blue); }
+
+/* Ziffernblock */
+.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.pad[hidden] { display: none; }
+.pad button {
+  min-height: 52px; border-radius: 12px; border: 1.5px solid var(--line);
+  background: var(--card); font: inherit; font-size: 1.35rem; font-weight: 600; color: var(--ink);
+}
+.pad button:active { background: var(--blue-soft); }
+.pad .wide { grid-column: span 1; font-size: 0.95rem; }
+
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.actions.secondary { grid-template-columns: 1fr 1fr; }
+.actions .btn[hidden] { display: none; }
+
+details { background: var(--card); border-radius: 10px; padding: 8px 12px; }
+summary { cursor: pointer; font-weight: 600; }
+#photo { width: 100%; margin-top: 8px; border-radius: 6px; }
+
+.legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); margin-left: 8px; }
+.sw.given { background: var(--card); }
+.sw.unsure { background: var(--amber-soft); }
+.sw.solved { background: var(--blue); }
+
+.spinner {
+  width: 48px; height: 48px; margin: 60px auto 0;
+  border: 5px solid var(--line); border-top-color: var(--ink); border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+#busy p { text-align: center; }
+@keyframes spin { to { transform: rotate(360deg); } }
