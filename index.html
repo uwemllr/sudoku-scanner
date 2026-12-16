@@ -20,7 +20,7 @@
   <main>
     <!-- Start -->
     <section id="start" class="screen">
-      <p class="lead">Fotografiere ein gedrucktes Sudoku. Die App liest die Ziffern und zeigt dir die Lösung oder einzelne Tipps.</p>
+      <p class="lead">Fotografiere ein gedrucktes Sudoku. Die App liest die Ziffern und zeigt dir die Lösung oder einzelne Tipps. Oder lass dir unten ein neues Sudoku erstellen.</p>
       <label class="btn primary big">
         <input id="camera" type="file" accept="image/*" capture="environment" hidden>
         Sudoku fotografieren
@@ -30,6 +30,12 @@
         Foto aus der Galerie
       </label>
       <button id="manual" class="btn">Selbst eintippen</button>
+      <h2>Neues Sudoku erstellen</h2>
+      <div class="levels">
+        <button class="btn level" data-level="leicht">Leicht</button>
+        <button class="btn level" data-level="mittel">Mittel</button>
+        <button class="btn level" data-level="schwer">Schwer</button>
+      </div>
       <p class="hint">Tipp: Das Sudoku möglichst gerade, hell und bildfüllend aufnehmen.</p>
     </section>
 
@@ -60,13 +66,15 @@
         <button id="solve" class="btn primary">Lösung zeigen</button>
       </div>
       <div class="actions secondary">
+        <button id="play" class="btn small" hidden>Selbst lösen</button>
         <button id="edit" class="btn small" hidden>Ziffern bearbeiten</button>
         <button id="restart" class="btn small">Neues Sudoku</button>
       </div>
       <p class="legend">
-        <span class="sw given"></span> erkannt
-        <span class="sw unsure"></span> bitte prüfen
-        <span class="sw solved"></span> Lösung
+        <span class="sw given"></span> Vorgabe
+        <span class="sw user"></span> deine Ziffer
+        <span class="sw solved"></span> Tipp/Lösung
+        <span class="sw unsure" data-scan></span><span data-scan>bitte prüfen</span>
       </p>
     </section>
   </main>

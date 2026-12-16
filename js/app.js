@@ -2,6 +2,7 @@ import { solve, hint, findConflicts } from "./solver.js";
 import { toGray } from "./vision.js";
 import { loadModel } from "./digits.js";
 import { recognize, UNSURE } from "./recognize.js";
+import { generate, LEVELS } from "./generator.js";
 
 const $ = (id) => document.getElementById(id);
 const screens = ["start", "busy", "board-screen"];
@@ -10,14 +11,18 @@ function show(id) {
 }
 
 const state = {
-  givens: new Array(81).fill(0),
+  givens: new Array(81).fill(0), // Vorgaben (erkannt, eingetippt oder erzeugt)
+  entries: new Array(81).fill(0), // Ziffern im Spielmodus
+  kind: new Array(81).fill(""), // Herkunft der Einträge: "user" | "hint" | "sol"
   unsure: new Set(),
   corrected: new Set(),
-  revealed: new Array(81).fill(0),
-  mode: "edit", // "edit" = Ziffern prüfen/eintippen, "play" = Lösung/Tipps
+  mode: "edit", // "edit" = Vorgaben prüfen/eintippen, "play" = selbst lösen, Tipps, Lösung
+  source: "manual", // "scan" | "manual" | "generated"
   selected: -1,
   hintCell: -1,
+  hintReason: null,
   solution: null,
+  ambiguous: false,
 };
 
 let modelPromise = null;
@@ -30,10 +35,7 @@ const cells = [];
 for (let i = 0; i < 81; i++) {
   const b = document.createElement("button");
   b.className = "cell";
-  b.dataset.i = i;
   const r = Math.floor(i / 9), c = i % 9;
-  if (c % 3 === 2 && c < 8) b.classList.add("br");
-  if (r % 3 === 2 && r < 8) b.classList.add("bb");
   b.setAttribute("role", "gridcell");
   b.setAttribute("aria-label", `Zeile ${r + 1}, Spalte ${c + 1}`);
   b.addEventListener("click", () => onCell(i));
@@ -47,28 +49,39 @@ function sameUnit(a, b) {
   return { row: ra === rb, col: ca === cb, box: ba === bb };
 }
 
+const isWrong = (i) => state.mode === "play" && state.solution && state.entries[i] && state.entries[i] !== state.solution[i];
+
 function render() {
   const conflicts = new Set(findConflicts(state.givens));
-  const hintInfo = state.hintCell >= 0 ? state.hintReason : null;
   for (let i = 0; i < 81; i++) {
     const el = cells[i];
-    const g = state.givens[i], rv = state.revealed[i];
-    el.textContent = g || rv || "";
-    el.className = el.className.split(" ").filter((c) => c === "cell" || c === "br" || c === "bb").join(" ");
-    if (g) el.classList.add("given");
-    if (rv) el.classList.add("solved");
-    if (g && state.unsure.has(i)) el.classList.add("unsure");
-    if (g && state.corrected.has(i)) el.classList.add("unsure");
-    if (conflicts.has(i)) el.classList.add("conflict");
-    if (i === state.selected) el.classList.add("selected");
-    if (i === state.hintCell) el.classList.add("hinted");
-    else if (hintInfo && state.hintCell >= 0) {
-      const u = sameUnit(i, state.hintCell);
-      if ((hintInfo === "row" && u.row) || (hintInfo === "col" && u.col) || (hintInfo === "box" && u.box)) el.classList.add("unit");
+    const r = Math.floor(i / 9), c = i % 9;
+    const cls = ["cell"];
+    if (c % 3 === 2 && c < 8) cls.push("br");
+    if (r % 3 === 2 && r < 8) cls.push("bb");
+    const g = state.givens[i], e = state.mode === "play" ? state.entries[i] : 0;
+    el.textContent = g || e || "";
+    if (g) {
+      cls.push("given");
+      if (state.mode === "edit" && (state.unsure.has(i) || state.corrected.has(i))) cls.push("unsure");
+      if (conflicts.has(i)) cls.push("conflict");
+    } else if (e) {
+      cls.push(isWrong(i) ? "wrong" : state.kind[i] === "user" ? "user" : "solved");
     }
+    if (i === state.selected) cls.push("selected");
+    if (i === state.hintCell) cls.push("hinted");
+    else if (state.hintCell >= 0) {
+      const u = sameUnit(i, state.hintCell);
+      const why = state.hintReason;
+      if ((why === "row" && u.row) || (why === "col" && u.col) || (why === "box" && u.box)) cls.push("unit");
+    }
+    el.className = cls.join(" ");
   }
-  $("pad").hidden = state.mode !== "edit" || state.selected < 0;
-  $("edit").hidden = state.mode !== "play";
+  $("pad").hidden = state.selected < 0;
+  $("edit").hidden = state.mode !== "play" || state.source === "generated";
+  $("play").hidden = state.mode !== "edit";
+  $("photo-box").hidden = state.source !== "scan";
+  for (const el of document.querySelectorAll("[data-scan]")) el.hidden = state.source !== "scan";
 }
 
 function setMessage(text, kind = "") {
@@ -80,29 +93,31 @@ function setMessage(text, kind = "") {
 // ---------- Bedienung ----------
 
 function onCell(i) {
-  if (state.mode === "edit") {
-    state.selected = state.selected === i ? -1 : i;
-  } else if (!state.givens[i]) {
-    // Im Lösungsmodus: Feld antippen deckt es auf
-    if (!ensureSolution()) return;
-    state.revealed[i] = state.revealed[i] ? 0 : state.solution[i];
-    state.hintCell = -1;
-    setMessage("");
-  }
+  if (state.mode === "play" && state.givens[i]) return; // Vorgaben sind fest
+  state.selected = state.selected === i ? -1 : i;
+  state.hintCell = -1;
   render();
 }
 
 for (const b of $("pad").querySelectorAll("button")) {
   b.addEventListener("click", () => {
-    if (state.selected < 0) return;
+    const i = state.selected;
+    if (i < 0) return;
     const n = Number(b.dataset.n);
-    state.givens[state.selected] = n;
-    state.unsure.delete(state.selected);
-    state.corrected.delete(state.selected);
-    state.solution = null;
-    // Zur nächsten Zelle springen erleichtert das Eintippen
-    state.selected = state.selected < 80 ? state.selected + 1 : -1;
-    checkGrid();
+    if (state.mode === "edit") {
+      state.givens[i] = n;
+      state.unsure.delete(i);
+      state.corrected.delete(i);
+      state.solution = null;
+      state.selected = i < 80 ? i + 1 : -1; // Weiter zur nächsten Zelle
+      checkGrid();
+    } else {
+      state.entries[i] = n;
+      state.kind[i] = n ? "user" : "";
+      state.hintCell = -1;
+      if (n && n !== state.solution[i]) setMessage(`Die ${n} passt hier nicht.`, "error");
+      else checkDone();
+    }
     render();
   });
 }
@@ -113,33 +128,61 @@ function checkGrid() {
   if (conflicts.length) setMessage("Rot markierte Ziffern widersprechen sich. Bitte prüfen.", "error");
   else if (state.unsure.size || state.corrected.size) setMessage("Bitte die gelb markierten Ziffern mit dem Foto vergleichen. Zum Ändern das Feld antippen.", "warn");
   else if (count < 17) setMessage(`${count} Ziffern eingetragen. Feld antippen, dann Ziffer wählen.`);
-  else setMessage("Alles bereit. Tipp oder Lösung?", "ok");
+  else setMessage("Alles bereit. Selbst lösen, Tipp oder Lösung?", "ok");
 }
 
-function ensureSolution() {
-  if (state.solution) return true;
-  const res = solve(state.givens);
-  if (res.status === "solved" || res.status === "multiple") {
-    state.solution = res.solution;
-    state.ambiguous = res.status === "multiple";
-    return true;
+function checkDone() {
+  const done = state.givens.every((g, i) => g || state.entries[i] === state.solution[i]);
+  if (done) {
+    const helped = state.kind.some((k) => k === "hint" || k === "sol");
+    setMessage(helped ? "Fertig! Alle Felder sind ausgefüllt." : "Geschafft! Du hast das Sudoku gelöst. 🎉", "ok");
+  } else {
+    const left = state.givens.filter((g, i) => !g && state.entries[i] !== state.solution[i]).length;
+    setMessage(`Noch ${left} Felder offen.${ambiguousNote()}`, state.ambiguous ? "warn" : "");
   }
-  const texts = {
-    invalid: "Die Ziffern widersprechen sich. Bitte die rot markierten Felder prüfen.",
-    unsolvable: "Dieses Sudoku hat keine Lösung. Wahrscheinlich wurde eine Ziffer falsch gelesen.",
-  };
-  setMessage(texts[res.status], "error");
-  state.mode = "edit";
-  render();
-  return false;
+  return done;
 }
 
-$("solve").addEventListener("click", () => {
-  if (!ensureSolution()) return;
+const ambiguousNote = () => (state.ambiguous ? " Achtung: Es gibt mehrere Lösungen, wahrscheinlich fehlt eine Vorgabe." : "");
+
+/** Wechselt in den Spielmodus. Gibt false zurück, wenn das Sudoku nicht lösbar ist. */
+function startPlay() {
+  if (state.mode === "play") return true;
+  const res = solve(state.givens);
+  if (res.status !== "solved" && res.status !== "multiple") {
+    const texts = {
+      invalid: "Die Ziffern widersprechen sich. Bitte die rot markierten Felder prüfen.",
+      unsolvable: "Dieses Sudoku hat keine Lösung. Wahrscheinlich wurde eine Ziffer falsch gelesen.",
+    };
+    setMessage(texts[res.status], "error");
+    render();
+    return false;
+  }
+  state.solution = res.solution;
+  state.ambiguous = res.status === "multiple";
   state.mode = "play";
   state.selected = -1;
+  state.entries.fill(0);
+  state.kind.fill("");
+  return true;
+}
+
+$("play").addEventListener("click", () => {
+  if (!startPlay()) return;
+  setMessage(`Los geht's! Feld antippen, dann Ziffer wählen.${ambiguousNote()}`, state.ambiguous ? "warn" : "");
+  render();
+});
+
+$("solve").addEventListener("click", () => {
+  if (!startPlay()) return;
+  state.selected = -1;
   state.hintCell = -1;
-  for (let i = 0; i < 81; i++) if (!state.givens[i]) state.revealed[i] = state.solution[i];
+  for (let i = 0; i < 81; i++) {
+    if (!state.givens[i] && state.entries[i] !== state.solution[i]) {
+      state.entries[i] = state.solution[i];
+      state.kind[i] = "sol";
+    }
+  }
   if (state.ambiguous) setMessage("Achtung: Mit diesen Ziffern gibt es mehrere Lösungen, hier ist eine davon. Wahrscheinlich fehlt eine Ziffer. Vergleiche mit dem Foto.", "warn");
   else setMessage("Gelöst! Die blauen Ziffern sind die Lösung.", "ok");
   render();
@@ -154,29 +197,42 @@ const REASONS = {
 };
 
 $("hint").addEventListener("click", () => {
-  if (!ensureSolution()) return;
-  state.mode = "play";
+  if (!startPlay()) return;
   state.selected = -1;
-  const current = state.givens.map((g, i) => g || state.revealed[i]);
-  // Selbst aufgedeckte Felder könnten falsch sein, wenn später editiert wurde
-  const h = hint(current, state.solution);
-  if (!h) {
-    setMessage("Fertig, alle Felder sind ausgefüllt!", "ok");
-    state.hintCell = -1;
+  // Zuerst auf falsche eigene Ziffern hinweisen
+  const wrong = state.entries.findIndex((e, i) => e && e !== state.solution[i]);
+  if (wrong >= 0) {
+    state.hintCell = wrong;
+    state.hintReason = null;
+    setMessage(`In diesem Feld steht eine falsche Ziffer. Richtig ist die ${state.solution[wrong]}.`, "error");
+    state.entries[wrong] = state.solution[wrong];
+    state.kind[wrong] = "hint";
     render();
     return;
   }
-  state.revealed[h.index] = h.value;
+  const current = state.givens.map((g, i) => g || state.entries[i]);
+  const h = hint(current, state.solution);
+  if (!h) {
+    state.hintCell = -1;
+    checkDone();
+    render();
+    return;
+  }
+  state.entries[h.index] = h.value;
+  state.kind[h.index] = "hint";
   state.hintCell = h.index;
   state.hintReason = h.reason;
-  setMessage(REASONS[h.reason](h.value) + (state.ambiguous ? " (Vorsicht: Es fehlt wohl eine Ziffer, mehrere Lösungen möglich.)" : ""), state.ambiguous ? "warn" : "ok");
+  setMessage(REASONS[h.reason](h.value) + ambiguousNote(), state.ambiguous ? "warn" : "ok");
   render();
 });
 
 $("edit").addEventListener("click", () => {
   state.mode = "edit";
-  state.revealed.fill(0);
+  state.entries.fill(0);
+  state.kind.fill("");
   state.hintCell = -1;
+  state.selected = -1;
+  state.solution = null;
   checkGrid();
   render();
 });
@@ -188,19 +244,36 @@ $("restart").addEventListener("click", () => {
 
 $("manual").addEventListener("click", () => {
   reset();
-  $("photo-box").hidden = true;
+  state.source = "manual";
   state.selected = 0;
   show("board-screen");
   setMessage("Feld antippen, dann Ziffer wählen. Leere Felder einfach überspringen.");
   render();
 });
 
+for (const b of document.querySelectorAll(".level")) {
+  b.addEventListener("click", () => {
+    reset();
+    const level = b.dataset.level;
+    const { puzzle, solution, givens } = generate(level);
+    state.source = "generated";
+    state.givens = puzzle;
+    state.solution = solution;
+    state.mode = "play";
+    show("board-screen");
+    setMessage(`Neues Sudoku (${LEVELS[level].label}, ${givens} Vorgaben). Feld antippen, dann Ziffer wählen.`);
+    render();
+  });
+}
+
 function reset() {
-  state.givens.fill(0);
-  state.revealed.fill(0);
+  state.givens = new Array(81).fill(0);
+  state.entries.fill(0);
+  state.kind.fill("");
   state.unsure.clear();
   state.corrected.clear();
   state.mode = "edit";
+  state.source = "manual";
   state.selected = -1;
   state.hintCell = -1;
   state.solution = null;
@@ -242,6 +315,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeou
 
 async function processPhoto(file) {
   reset();
+  state.source = "scan";
   show("busy");
   $("busy-text").textContent = "Sudoku wird gelesen …";
   await nextFrame();

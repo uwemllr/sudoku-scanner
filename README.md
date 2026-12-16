@@ -7,7 +7,8 @@ Web-App fürs Handy: Sudoku fotografieren, Ziffern werden erkannt, dann Lösung 
 1. **Gitter finden** (`js/vision.js`): Foto in Graustufen, adaptiver Schwellwert, größter gitterförmiger Bereich bzw. Gruppe gleich großer Kästchen. Die Ecken werden so lange verschoben, bis die 10×10 Gitterlinien am besten passen. Dann wird das Gitter perspektivisch entzerrt.
 2. **Ziffern erkennen** (`js/digits.js`): Jede Zelle wird auf Tinte geprüft. Ziffern gehen als 28×28-Bild in ein kleines neuronales Netz (≈100 000 Gewichte, `model/digits.bin`).
 3. **Automatisch korrigieren** (`js/recognize.js`): Widerspricht sich das Ergebnis, werden für die unsichersten Ziffern die zweitbesten Vermutungen probiert.
-4. **Lösen und Tipps** (`js/solver.js`): Backtracking mit Bitmasken; Tipps erklären einfache Schritte („In dieser Zeile passt die 5 nur noch hier“).
+4. **Neue Sudokus** (`js/generator.js`): zufällige, eindeutig lösbare Rätsel in Leicht, Mittel und Schwer (Schwer braucht mehr als einfache Schritte).
+5. **Lösen und Tipps** (`js/solver.js`): Backtracking mit Bitmasken; Tipps erklären einfache Schritte („In dieser Zeile passt die 5 nur noch hier“).
 
 ## Entwickeln
 
